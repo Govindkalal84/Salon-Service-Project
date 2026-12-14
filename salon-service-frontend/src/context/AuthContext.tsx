@@ -262,6 +262,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return data;
     } catch (e: any) {
       setLoading(false);
+      const rawMsg = e?.message || '';
+      if (rawMsg.includes('No static resource')) {
+        const upper = provider.toUpperCase();
+        throw new Error(
+          `Backend user-service on Render is still running an older build (OAuth endpoint not live yet). Redeploy user-service from latest main and set ${upper}_CLIENT_ID & ${upper}_CLIENT_SECRET in Render Environment Variables.`
+        );
+      }
       throw e;
     }
   }, [applyAuthSession, showToast]);
@@ -306,6 +313,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return null;
     } catch (e: any) {
       setLoading(false);
+      const rawMsg = e?.message || '';
+      if (rawMsg.includes('No static resource')) {
+        const upper = provider.toUpperCase();
+        throw new Error(
+          `Backend user-service on Render is still running an older build (OAuth endpoint not live yet). Redeploy user-service from latest main and set ${upper}_CLIENT_ID & ${upper}_CLIENT_SECRET in Render Environment Variables.`
+        );
+      }
       throw e;
     }
   }, [applyAuthSession, showToast]);
