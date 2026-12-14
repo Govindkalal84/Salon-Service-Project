@@ -28,6 +28,10 @@ oauth:
     client-id: ${LINKEDIN_CLIENT_ID:}
     client-secret: ${LINKEDIN_CLIENT_SECRET:}
 
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET:BBeautyAuraPlatformSuperSecureJwtSigningKey2026!}
+
 eureka:
   instance:
     prefer-ip-address: true

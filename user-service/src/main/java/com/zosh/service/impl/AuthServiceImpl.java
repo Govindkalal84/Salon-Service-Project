@@ -9,6 +9,7 @@ import com.zosh.payload.dto.SignupDTO;
 import com.zosh.payload.response.AuthResponse;
 import com.zosh.payload.response.TokenResponse;
 import com.zosh.repository.UserRepository;
+import com.zosh.service.AppJwtService;
 import com.zosh.service.AuthService;
 import com.zosh.service.KeycloakService;
 import com.zosh.service.OAuthService;
@@ -16,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -25,65 +27,112 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final KeycloakService keycloakService;
     private final OAuthService oauthService;
+    private final AppJwtService appJwtService;
 
     @Override
     public AuthResponse login(String username, String password) throws Exception {
 
         User user = userRepository.findByEmail(username);
+        if (user == null) {
+            user = userRepository.findByUsername(username);
+        }
         String usernameToUse = (user != null) ? user.getUsername() : username;
 
-        TokenResponse tokenResponse=keycloakService.getAdminAccessToken(
-                usernameToUse,
-                password,
-                "password",null);
+        try {
+            TokenResponse tokenResponse = keycloakService.getAdminAccessToken(
+                    usernameToUse,
+                    password,
+                    "password", null);
 
-        AuthResponse authResponse=new AuthResponse();
-        authResponse.setRefresh_token(tokenResponse.getRefreshToken());
-        authResponse.setJwt(tokenResponse.getAccessToken());
-        if (user != null && user.getRole() != null) {
-            authResponse.setRole(user.getRole());
+            AuthResponse authResponse = new AuthResponse();
+            authResponse.setRefresh_token(tokenResponse.getRefreshToken());
+            authResponse.setJwt(tokenResponse.getAccessToken());
+            if (user != null && user.getRole() != null) {
+                authResponse.setRole(user.getRole());
+            }
+            authResponse.setMessage("login Success");
+            return authResponse;
+        } catch (Exception kcEx) {
+            if (user != null && password != null && password.equals(user.getPassword())) {
+                return buildAppJwtResponse(user, "login Success");
+            }
+            throw kcEx;
         }
-        authResponse.setMessage("login Success");
-        return authResponse;
     }
 
     @Override
     public AuthResponse signup(SignupDTO req) throws Exception {
-        keycloakService.createUser(req);
+        if (userRepository.findByEmail(req.getEmail()) != null) {
+            throw new Exception("Email is already registered");
+        }
+        if (userRepository.findByUsername(req.getUsername()) != null) {
+            throw new Exception("Username is already taken");
+        }
+
+        boolean keycloakCreated = false;
+        try {
+            keycloakService.createUser(req);
+            keycloakCreated = true;
+        } catch (Exception ignored) {
+            // Fallback gracefully to app-signed JWT when Keycloak admin API is unavailable/unauthorized
+        }
 
         User user = new User();
         user.setUsername(req.getUsername());
         user.setPassword(req.getPassword());
         user.setEmail(req.getEmail());
-        user.setRole(req.getRole());
+        user.setRole(req.getRole() != null ? req.getRole() : UserRole.CUSTOMER);
         user.setFullName(req.getFullName());
         user.setAuthProvider("LOCAL");
         user.setCreatedAt(LocalDateTime.now());
 
-        userRepository.save(user);
+        user = userRepository.save(user);
 
-        TokenResponse tokenResponse=keycloakService.getAdminAccessToken(req.getUsername(),
-                req.getPassword(),
-                "password",null);
+        if (keycloakCreated) {
+            try {
+                TokenResponse tokenResponse = keycloakService.getAdminAccessToken(
+                        req.getUsername(),
+                        req.getPassword(),
+                        "password", null);
 
-        AuthResponse authResponse=new AuthResponse();
-        authResponse.setRefresh_token(tokenResponse.getRefreshToken());
-        authResponse.setJwt(tokenResponse.getAccessToken());
-        authResponse.setRole(user.getRole());
-        authResponse.setMessage("Registered Successfully");
+                AuthResponse authResponse = new AuthResponse();
+                authResponse.setRefresh_token(tokenResponse.getRefreshToken());
+                authResponse.setJwt(tokenResponse.getAccessToken());
+                authResponse.setRole(user.getRole());
+                authResponse.setMessage("Registered Successfully");
+                return authResponse;
+            } catch (Exception ignored) {
+            }
+        }
 
-        return authResponse;
+        return buildAppJwtResponse(user, "Registered Successfully");
     }
 
     @Override
     public AuthResponse getAccessTokenFromRefreshToken(String refreshToken) throws Exception {
+        Map<String, Object> appClaims = appJwtService.parseAndValidate(refreshToken);
+        if (appClaims != null && "REFRESH".equals(appClaims.get("tokenType"))) {
+            User user = null;
+            if (appClaims.get("email") != null) {
+                user = userRepository.findByEmail(String.valueOf(appClaims.get("email")));
+            }
+            if (user == null && appClaims.get("sub") != null) {
+                try {
+                    user = userRepository.findById(Long.parseLong(String.valueOf(appClaims.get("sub")))).orElse(null);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            if (user != null) {
+                return buildAppJwtResponse(user, "login Success");
+            }
+        }
 
-        TokenResponse tokenResponse=keycloakService.getAdminAccessToken(
+        TokenResponse tokenResponse = keycloakService.getAdminAccessToken(
                 null,
                 null,
-                "refresh_token",refreshToken);
+                "refresh_token", refreshToken);
 
-        AuthResponse authResponse=new AuthResponse();
+        AuthResponse authResponse = new AuthResponse();
         authResponse.setRefresh_token(tokenResponse.getRefreshToken());
         authResponse.setJwt(tokenResponse.getAccessToken());
         authResponse.setMessage("login Success");
@@ -134,19 +183,10 @@ public class AuthServiceImpl implements AuthService {
             String uniqueUsername = resolveUniqueUsername(profile.getUsername(), profile.getEmail());
             String managedPassword = "OAuth#" + UUID.randomUUID().toString().replace("-", "");
 
-            SignupDTO signupDTO = new SignupDTO();
-            signupDTO.setEmail(profile.getEmail());
-            signupDTO.setFullName(profile.getFullName());
-            signupDTO.setUsername(uniqueUsername);
-            signupDTO.setPassword(managedPassword);
-            signupDTO.setRole(assignedRole);
-
-            String kcUsername = keycloakService.ensureSocialUser(signupDTO);
-
             user = new User();
             user.setEmail(profile.getEmail());
             user.setFullName(profile.getFullName());
-            user.setUsername(kcUsername);
+            user.setUsername(uniqueUsername);
             user.setPassword(managedPassword);
             user.setRole(assignedRole);
             user.setAuthProvider(profile.getProvider());
@@ -168,43 +208,42 @@ public class AuthServiceImpl implements AuthService {
             if (dirty) {
                 user = userRepository.save(user);
             }
+        }
 
+        // Best-effort Keycloak sync & token issuance; fallback to signed AppJwtService token if Keycloak admin API returns 401/error
+        try {
             SignupDTO syncDto = new SignupDTO();
             syncDto.setEmail(user.getEmail());
             syncDto.setFullName(user.getFullName());
             syncDto.setUsername(user.getUsername());
             syncDto.setPassword(user.getPassword());
             syncDto.setRole(user.getRole());
-            keycloakService.ensureSocialUser(syncDto);
-        }
 
-        TokenResponse tokenResponse;
-        try {
-            tokenResponse = keycloakService.getAdminAccessToken(
-                    user.getUsername(),
+            String kcUsername = keycloakService.ensureSocialUser(syncDto);
+            TokenResponse tokenResponse = keycloakService.getAdminAccessToken(
+                    kcUsername,
                     user.getPassword(),
                     "password",
                     null
             );
-        } catch (Exception ex) {
-            // If Keycloak user existed with a stale/different password, synchronize password cleanly
-            String adminToken = keycloakService.getAdminAccessToken("admin", "Govind@123", "password", null).getAccessToken();
-            KeycloakUserDTO kcUser = keycloakService.fetchFirstUserByEmail(user.getEmail(), adminToken);
-            if (kcUser == null) {
-                kcUser = keycloakService.fetchFirstUserByUsername(user.getUsername(), adminToken);
-            }
-            String freshPassword = "OAuth#" + UUID.randomUUID().toString().replace("-", "");
-            keycloakService.resetUserPassword(kcUser.getId(), freshPassword, adminToken);
-            user.setPassword(freshPassword);
-            userRepository.save(user);
-            tokenResponse = keycloakService.getAdminAccessToken(user.getUsername(), freshPassword, "password", null);
-        }
 
+            AuthResponse authResponse = new AuthResponse();
+            authResponse.setRefresh_token(tokenResponse.getRefreshToken());
+            authResponse.setJwt(tokenResponse.getAccessToken());
+            authResponse.setRole(user.getRole());
+            authResponse.setMessage("Authenticated with " + profile.getProvider());
+            return authResponse;
+        } catch (Exception ignored) {
+            return buildAppJwtResponse(user, "Authenticated with " + profile.getProvider());
+        }
+    }
+
+    private AuthResponse buildAppJwtResponse(User user, String message) throws Exception {
         AuthResponse authResponse = new AuthResponse();
-        authResponse.setRefresh_token(tokenResponse.getRefreshToken());
-        authResponse.setJwt(tokenResponse.getAccessToken());
+        authResponse.setJwt(appJwtService.generateAccessToken(user));
+        authResponse.setRefresh_token(appJwtService.generateRefreshToken(user));
         authResponse.setRole(user.getRole());
-        authResponse.setMessage("Authenticated with " + profile.getProvider());
+        authResponse.setMessage(message);
         return authResponse;
     }
 

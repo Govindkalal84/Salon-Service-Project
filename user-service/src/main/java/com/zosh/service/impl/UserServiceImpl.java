@@ -4,12 +4,14 @@ import com.zosh.exception.UserException;
 import com.zosh.model.User;
 import com.zosh.payload.dto.KeycloakUserDTO;
 import com.zosh.repository.UserRepository;
+import com.zosh.service.AppJwtService;
 import com.zosh.service.KeycloakService;
 import com.zosh.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -19,6 +21,7 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final KeycloakService keycloakService;
+    private final AppJwtService appJwtService;
 
     @Override
     public User createUser(User user) {
@@ -66,6 +69,28 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public User getUserFromJwt(String jwt) throws Exception {
+        Map<String, Object> appClaims = appJwtService.parseAndValidate(jwt);
+        if (appClaims != null) {
+            User user = null;
+            Object emailObj = appClaims.get("email");
+            if (emailObj != null) {
+                user = userRepository.findByEmail(String.valueOf(emailObj));
+            }
+            if (user == null && appClaims.get("sub") != null) {
+                try {
+                    user = userRepository.findById(Long.parseLong(String.valueOf(appClaims.get("sub")))).orElse(null);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            if (user == null && appClaims.get("username") != null) {
+                user = userRepository.findByUsername(String.valueOf(appClaims.get("username")));
+            }
+            if (user != null) {
+                return user;
+            }
+            throw new UserException("User not found for token");
+        }
+
         KeycloakUserDTO keycloakUserDTO = keycloakService.fetchUserProfileByJwt(jwt);
 
         User user = null;

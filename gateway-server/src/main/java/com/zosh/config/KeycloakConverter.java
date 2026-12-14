@@ -17,6 +17,11 @@ public class KeycloakConverter implements Converter<Jwt, Collection<GrantedAutho
 
         Collection<GrantedAuthority> authorities = new ArrayList<>();
 
+        String directRole = jwt.getClaimAsString("role");
+        if (directRole != null && !directRole.isBlank()) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + directRole.toUpperCase()));
+        }
+
         Map<String,Object> realmAccess = jwt.getClaimAsMap("realm_access");
 
         if (realmAccess!=null && realmAccess.containsKey("roles")) {
