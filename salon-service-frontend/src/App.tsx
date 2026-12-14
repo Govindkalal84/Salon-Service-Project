@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from './context/AuthContext';
+import { consumeOAuthState, getOAuthRedirectUri } from './services/oauth';
 import { Navbar } from './components/Navbar';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { Home } from './pages/Home';
@@ -11,10 +12,15 @@ import { AdminDashboard } from './pages/AdminDashboard';
 import { Phone, Mail } from 'lucide-react';
 
 function MainAppContent() {
-  const { user, showToast } = useAuth();
+  const { user, showToast, completeOAuthCallback } = useAuth();
   const [activePage, setActivePage] = useState('home');
   const [pageParams, setPageParams] = useState<any>(null);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
+  const [oauthBusy, setOauthBusy] = useState(() => {
+    const sp = new URLSearchParams(window.location.search);
+    return Boolean(sp.get('code'));
+  });
+  const oauthHandledRef = useRef(false);
 
   // Sync state navigation
   const navigate = (page: string, params: any = null) => {
@@ -22,6 +28,64 @@ function MainAppContent() {
     setActivePage(page);
     window.location.hash = page + (params ? `?id=${params}` : '');
   };
+
+  // Handle OAuth2 redirect callback (?code=...&state=...)
+  useEffect(() => {
+    if (oauthHandledRef.current) return;
+    const searchParams = new URLSearchParams(window.location.search);
+    const code = searchParams.get('code');
+    const stateParam = searchParams.get('state');
+    const oauthError = searchParams.get('error');
+    const oauthErrorDesc = searchParams.get('error_description');
+
+    if (!code && !oauthError) return;
+    oauthHandledRef.current = true;
+
+    const cleanUrl = `${window.location.origin}/${window.location.hash || '#home'}`;
+    window.history.replaceState({}, document.title, cleanUrl);
+
+    if (oauthError) {
+      consumeOAuthState(stateParam);
+      Promise.resolve().then(() => {
+        showToast(oauthErrorDesc || `Sign-in cancelled or failed (${oauthError})`, 'danger');
+        navigate('auth');
+      });
+      return;
+    }
+
+    const parsedState = consumeOAuthState(stateParam);
+    if (!parsedState || !code) {
+      Promise.resolve().then(() => {
+        setOauthBusy(false);
+        showToast('Invalid or expired OAuth login session. Please try again.', 'danger');
+        navigate('auth');
+      });
+      return;
+    }
+
+    completeOAuthCallback(
+      parsedState.provider,
+      code,
+      getOAuthRedirectUri(),
+      parsedState.role || 'CUSTOMER'
+    )
+      .then((data) => {
+        if (data?.role === 'SALON_OWNER') {
+          navigate('owner-dashboard');
+        } else if (data?.role === 'ADMIN') {
+          navigate('admin-dashboard');
+        } else {
+          navigate('home');
+        }
+      })
+      .catch((err: any) => {
+        showToast(err?.message || 'Social authentication failed', 'danger');
+        navigate('auth');
+      })
+      .finally(() => {
+        setOauthBusy(false);
+      });
+  }, [completeOAuthCallback, showToast]);
 
   // Listen to browser back/forward and hash changes
   useEffect(() => {
@@ -98,7 +162,14 @@ function MainAppContent() {
       />
 
       <main id="app-content">
-        {renderActivePage()}
+        {oauthBusy ? (
+          <div className="page-loader" style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="spinner"></div>
+            <p style={{ marginTop: '14px', fontWeight: 600 }}>Completing secure sign-in...</p>
+          </div>
+        ) : (
+          renderActivePage()
+        )}
       </main>
 
       {activePage !== 'home' && (

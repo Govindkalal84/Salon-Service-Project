@@ -340,6 +340,35 @@ function handleMockRouting(endpoint: string, options: any) {
     };
   }
 
+  // --- ROUTE: /auth/oauth/callback ---
+  if (endpoint.startsWith("/auth/oauth/callback") && method === "POST") {
+    const provider = (body?.provider || "google").toLowerCase();
+    const role = body?.role || "CUSTOMER";
+    const users = getDB("demo_users");
+    const email = `${provider}.guest@bbeauty.in`;
+    let user = users.find(u => u.email === email);
+    if (!user) {
+      const providerLabel = provider.charAt(0).toUpperCase() + provider.slice(1);
+      user = {
+        id: Date.now(),
+        fullName: `${providerLabel} Member`,
+        username: `${provider}_member`,
+        email,
+        password: "oauth_demo_password",
+        role
+      };
+      users.push(user);
+      setDB("demo_users", users);
+    }
+    localStorage.setItem("demo_current_user_id", user.id.toString());
+    return {
+      jwt: "mock_jwt_token_for_" + user.username,
+      refresh_token: "mock_refresh_token_for_" + user.username,
+      role: user.role,
+      message: `Authenticated with ${provider.toUpperCase()}`
+    };
+  }
+
   // --- ROUTE: /api/users/profile ---
   if (endpoint.startsWith("/api/users/profile")) {
     const uid = getUserId();

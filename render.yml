@@ -35,6 +35,20 @@ services:
         value: ER5KAuU7ycb51i90
       - key: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
         value: https://eureka-4.onrender.com/eureka/
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: LINKEDIN_CLIENT_ID
+        sync: false
+      - key: LINKEDIN_CLIENT_SECRET
+        sync: false
+      - key: KEYCLOAK_IDP_ENABLED
+        value: "false"
 
   # ----------------------------------------
   # 3. BOOKING SERVICE

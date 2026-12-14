@@ -1,6 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { apiRequest, getInitialAuthState, registerLogoutHandler } from '../services/api';
 import { isDemoModeActive, setDemoModeActive, initDemoDatabase } from '../services/mockApi';
+import {
+  buildFrontendAuthorizationUrl,
+  createOAuthState,
+  getFrontendOAuthClientId,
+  getOAuthRedirectUri,
+  type OAuthProvider
+} from '../services/oauth';
 
 export interface UserProfile {
   id: number;
@@ -8,6 +15,8 @@ export interface UserProfile {
   username: string;
   email: string;
   role: 'CUSTOMER' | 'SALON_OWNER' | 'ADMIN';
+  avatarUrl?: string;
+  authProvider?: string;
 }
 
 export interface AppNotification {
@@ -31,6 +40,8 @@ interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string) => Promise<any>;
   signup: (formData: any) => Promise<any>;
+  startSocialLogin: (provider: OAuthProvider, role?: 'CUSTOMER' | 'SALON_OWNER') => Promise<any>;
+  completeOAuthCallback: (provider: OAuthProvider, code: string, redirectUri: string, role?: 'CUSTOMER' | 'SALON_OWNER') => Promise<any>;
   logout: () => void;
   toggleDemoMode: (val?: boolean) => void;
   fetchNotifications: () => Promise<void>;
@@ -205,6 +216,100 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const applyAuthSession = useCallback((data: any, fallbackRole: 'CUSTOMER' | 'SALON_OWNER' | 'ADMIN' = 'CUSTOMER') => {
+    const resolvedRole = data.role || fallbackRole;
+    localStorage.setItem("jwt", data.jwt);
+    if (data.refresh_token) {
+      localStorage.setItem("refresh_token", data.refresh_token);
+    }
+    localStorage.setItem("user_role", resolvedRole);
+
+    setAuth({
+      user: null,
+      jwt: data.jwt,
+      refreshToken: data.refresh_token || null,
+      role: resolvedRole
+    });
+  }, []);
+
+  const completeOAuthCallback = useCallback(async (
+    provider: OAuthProvider,
+    code: string,
+    redirectUri: string,
+    role: 'CUSTOMER' | 'SALON_OWNER' = 'CUSTOMER'
+  ) => {
+    setLoading(true);
+    try {
+      const data = await apiRequest("/auth/oauth/callback", {
+        method: "POST",
+        timeout: 45000,
+        body: {
+          provider,
+          code,
+          redirectUri,
+          role
+        }
+      });
+
+      if (!data || !data.jwt) {
+        throw new Error(data?.message || `Failed to complete ${provider} sign-in`);
+      }
+
+      applyAuthSession(data, role);
+      const label = provider.charAt(0).toUpperCase() + provider.slice(1);
+      showToast(`Signed in with ${label}. Welcome to BBeauty!`, "success");
+      setLoading(false);
+      return data;
+    } catch (e: any) {
+      setLoading(false);
+      throw e;
+    }
+  }, [applyAuthSession, showToast]);
+
+  const startSocialLogin = useCallback(async (
+    provider: OAuthProvider,
+    role: 'CUSTOMER' | 'SALON_OWNER' = 'CUSTOMER'
+  ) => {
+    if (isDemoModeActive()) {
+      const data = await apiRequest("/auth/oauth/callback", {
+        method: "POST",
+        body: { provider, code: "demo_code", redirectUri: getOAuthRedirectUri(), role }
+      });
+      applyAuthSession(data, role);
+      const label = provider.charAt(0).toUpperCase() + provider.slice(1);
+      showToast(`Demo sign-in with ${label} successful!`, "success");
+      return data;
+    }
+
+    setLoading(true);
+    try {
+      const redirectUri = getOAuthRedirectUri();
+      const state = createOAuthState(provider, role);
+
+      const frontendClientId = getFrontendOAuthClientId(provider);
+      let authUrl = '';
+
+      if (frontendClientId) {
+        authUrl = buildFrontendAuthorizationUrl(provider, frontendClientId, redirectUri, state);
+      } else {
+        const res = await apiRequest(
+          `/auth/oauth/${provider}/url?redirectUri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`,
+          { timeout: 30000 }
+        );
+        if (!res || !res.url) {
+          throw new Error(res?.message || `${provider} login is not configured yet.`);
+        }
+        authUrl = res.url;
+      }
+
+      window.location.assign(authUrl);
+      return null;
+    } catch (e: any) {
+      setLoading(false);
+      throw e;
+    }
+  }, [applyAuthSession, showToast]);
+
   // Sync profile details when auth changes
   useEffect(() => {
     if (auth.jwt || (demoMode && localStorage.getItem("demo_current_user_id"))) {
@@ -237,6 +342,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         login,
         signup,
+        startSocialLogin,
+        completeOAuthCallback,
         logout,
         toggleDemoMode,
         fetchNotifications,

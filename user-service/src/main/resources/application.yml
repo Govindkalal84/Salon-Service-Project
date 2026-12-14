@@ -16,8 +16,17 @@ spring:
       ddl-auto: update
     show-sql: true
 
-
-
+oauth:
+  keycloak-idp-enabled: ${KEYCLOAK_IDP_ENABLED:false}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+  github:
+    client-id: ${GITHUB_CLIENT_ID:}
+    client-secret: ${GITHUB_CLIENT_SECRET:}
+  linkedin:
+    client-id: ${LINKEDIN_CLIENT_ID:}
+    client-secret: ${LINKEDIN_CLIENT_SECRET:}
 
 eureka:
   instance:

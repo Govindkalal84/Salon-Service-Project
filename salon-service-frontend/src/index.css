@@ -851,6 +851,88 @@ select.form-control option {
     color: var(--text-primary);
 }
 
+/* --- Social OAuth Buttons --- */
+.social-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 24px 0 18px;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.social-divider::before,
+.social-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+}
+
+.social-login-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.social-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 11px 16px;
+    border-radius: var(--border-radius-md);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.social-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.social-btn.google {
+    background: #ffffff;
+    color: #1f2937;
+    border-color: #e5e7eb;
+}
+
+.social-btn.google:hover:not(:disabled) {
+    background: #f9fafb;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(255, 255, 255, 0.12);
+}
+
+.social-btn.linkedin {
+    background: #0a66c2;
+    color: #ffffff;
+    border-color: #0a66c2;
+}
+
+.social-btn.linkedin:hover:not(:disabled) {
+    background: #004182;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(10, 102, 194, 0.35);
+}
+
+.social-btn.github {
+    background: #24292f;
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.social-btn.github:hover:not(:disabled) {
+    background: #32383f;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
 /* --- Salon Details Page --- */
 .salon-banner {
     height: 360px;

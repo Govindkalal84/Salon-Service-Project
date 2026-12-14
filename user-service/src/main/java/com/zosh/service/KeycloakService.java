@@ -9,6 +9,8 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -275,6 +277,113 @@ KeycloakService {
             throw  new Exception("Failed to get user info"+e.getMessage());
         }
 
+    }
+
+    public KeycloakUserDTO fetchFirstUserByEmail(String email, String token) {
+        try {
+            String encodedEmail = URLEncoder.encode(email, StandardCharsets.UTF_8);
+            String url = KEYCLOAK_BASE_URL + "/admin/realms/salon-auth-test/users?email=" + encodedEmail + "&exact=true";
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(token);
+            headers.setContentType(MediaType.APPLICATION_JSON);
+
+            ResponseEntity<KeycloakUserDTO[]> response = restTemplate.exchange(
+                    url,
+                    HttpMethod.GET,
+                    new HttpEntity<>(headers),
+                    KeycloakUserDTO[].class
+            );
+            KeycloakUserDTO[] users = response.getBody();
+            if (users != null && users.length > 0) {
+                return users[0];
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    public void resetUserPassword(String userId, String newPassword, String adminToken) throws Exception {
+        String url = KEYCLOAK_BASE_URL + "/admin/realms/salon-auth-test/users/" + userId + "/reset-password";
+        Credential credential = new Credential();
+        credential.setTemporary(false);
+        credential.setType("password");
+        credential.setValue(newPassword);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(adminToken);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        restTemplate.exchange(url, HttpMethod.PUT, new HttpEntity<>(credential, headers), String.class);
+    }
+
+    public String ensureSocialUser(SignupDTO signupDTO) throws Exception {
+        String adminToken = getAdminAccessToken(username, password, GRANT_TYPE, null).getAccessToken();
+
+        KeycloakUserDTO existing = null;
+        if (signupDTO.getEmail() != null) {
+            existing = fetchFirstUserByEmail(signupDTO.getEmail(), adminToken);
+        }
+        if (existing == null && signupDTO.getUsername() != null) {
+            try {
+                existing = fetchFirstUserByUsername(signupDTO.getUsername(), adminToken);
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (existing == null) {
+            createUser(signupDTO);
+            return signupDTO.getUsername();
+        }
+
+        try {
+            KeycloakRole role = getRoleByName(clientId, adminToken, signupDTO.getRole().toString());
+            if (role != null) {
+                assignRoleToUser(existing.getId(), clientId, List.of(role), adminToken);
+            }
+        } catch (Exception ignored) {
+            // Role may already be assigned
+        }
+
+        return existing.getUsername() != null ? existing.getUsername() : signupDTO.getUsername();
+    }
+
+    public String getKeycloakIdpAuthorizationUrl(String provider, String redirectUri, String state) {
+        String encodedRedirect = URLEncoder.encode(redirectUri, StandardCharsets.UTF_8);
+        String encodedState = URLEncoder.encode(state != null ? state : "", StandardCharsets.UTF_8);
+        String encodedScope = URLEncoder.encode(scope, StandardCharsets.UTF_8);
+        String idpAlias = "linkedin".equalsIgnoreCase(provider) ? "linkedin-openid-connect" : provider.toLowerCase();
+
+        return KEYCLOAK_BASE_URL + "/realms/salon-auth-test/protocol/openid-connect/auth"
+                + "?client_id=" + URLEncoder.encode(CLIENT_ID, StandardCharsets.UTF_8)
+                + "&response_type=code"
+                + "&scope=" + encodedScope
+                + "&redirect_uri=" + encodedRedirect
+                + "&state=" + encodedState
+                + "&kc_idp_hint=" + URLEncoder.encode(idpAlias, StandardCharsets.UTF_8);
+    }
+
+    public TokenResponse exchangeAuthorizationCode(String code, String redirectUri) throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+
+        MultiValueMap<String, String> requestBody = new LinkedMultiValueMap<>();
+        requestBody.add("grant_type", "authorization_code");
+        requestBody.add("code", code);
+        requestBody.add("redirect_uri", redirectUri);
+        requestBody.add("client_id", CLIENT_ID);
+        requestBody.add("client_secret", CLIENT_SECRET);
+
+        ResponseEntity<TokenResponse> response = restTemplate.exchange(
+                TOKEN_URL,
+                HttpMethod.POST,
+                new HttpEntity<>(requestBody, headers),
+                TokenResponse.class
+        );
+        if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+            return response.getBody();
+        }
+        throw new Exception("Failed to exchange Keycloak authorization code");
     }
 
 }

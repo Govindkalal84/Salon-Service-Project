@@ -46,9 +46,10 @@ public class User {
     @NotBlank(message = "password is mandatory")
     private String password;
 
+    private String authProvider;
 
+    private String providerId;
 
-
-
+    private String avatarUrl;
 
 }

@@ -256,9 +256,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activePage, onToggle
                   cursor: 'pointer'
                 }}
               >
-                <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#ea6a75', color: '#fff', fontSize: '11px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {initials}
-                </div>
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.fullName || user.username}
+                    referrerPolicy="no-referrer"
+                    style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #ffd5d1' }}
+                  />
+                ) : (
+                  <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#ea6a75', color: '#fff', fontSize: '11px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {initials}
+                  </div>
+                )}
                 <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e1e24' }}>{user.fullName ? user.fullName.split(' ')[0] : user.username}</span>
                 <ChevronDown size={14} style={{ color: '#ea6a75' }} />
               </div>
