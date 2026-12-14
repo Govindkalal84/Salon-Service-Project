@@ -92,8 +92,7 @@ export const Auth: FC<AuthProps> = ({ onNavigate }) => {
     setErrorMsg('');
     setOauthLoadingProvider(provider);
     try {
-      const targetRole = activeTab === 'signup' ? signupRole : 'CUSTOMER';
-      const data = await startSocialLogin(provider, targetRole);
+      const data = await startSocialLogin(provider, signupRole);
       if (data) {
         navigateByRole(data.role);
       }
@@ -262,6 +261,25 @@ export const Auth: FC<AuthProps> = ({ onNavigate }) => {
           <span>Or continue with</span>
         </div>
 
+        <div className="social-role-toggle" role="group" aria-label="Select account role for social login">
+          <button
+            type="button"
+            className={`social-role-pill ${signupRole === 'CUSTOMER' ? 'active' : ''}`}
+            onClick={() => setSignupRole('CUSTOMER')}
+            disabled={isBusy}
+          >
+            Customer Account
+          </button>
+          <button
+            type="button"
+            className={`social-role-pill ${signupRole === 'SALON_OWNER' ? 'active' : ''}`}
+            onClick={() => setSignupRole('SALON_OWNER')}
+            disabled={isBusy}
+          >
+            Salon Owner Account
+          </button>
+        </div>
+
         <div className="social-login-list">
           <button
             type="button"
@@ -294,12 +312,9 @@ export const Auth: FC<AuthProps> = ({ onNavigate }) => {
           </button>
         </div>
 
-        {activeTab === 'signup' && (
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center', marginTop: '12px' }}>
-            Social sign-up uses your selected account type:{' '}
-            <strong className="gold-text">{signupRole === 'SALON_OWNER' ? 'Salon Owner' : 'Customer'}</strong>
-          </p>
-        )}
+        <p style={{ fontSize: '11px', color: 'var(--text-muted)', textAlign: 'center', marginTop: '12px' }}>
+          Customers and Salon Owners sign in with their own Google, LinkedIn, or GitHub account. Existing accounts keep their saved role.
+        </p>
       </div>
     </div>
   );

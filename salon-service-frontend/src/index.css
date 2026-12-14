@@ -933,6 +933,35 @@ select.form-control option {
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
+.social-role-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+    padding: 4px;
+    background: var(--bg-dark);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--border-radius-md);
+}
+
+.social-role-pill {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+.social-role-pill.active {
+    background: rgba(212, 175, 55, 0.16);
+    color: var(--gold-primary);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
 /* --- Salon Details Page --- */
 .salon-banner {
     height: 360px;
